@@ -9,7 +9,7 @@ Files:
 - `layout/top.png`: where every part goes (component side)
 - `layout/bottom.png`: the solder side, **mirrored** (what you see after flipping the board left to right)
 - `docs/circuit.png`: easy-to-read circuit diagram
-- `docs/schematic.pdf`: the same circuit in KiCad (electrical check clean)
+- `kicad/schematic.pdf`: the same circuit in KiCad (electrical check clean)
 
 **Holes are named like a chessboard: a letter for the column (A–X, left to right as seen from the top) and a number for the row (1–15, top to bottom).**
 Cut your 7 × 9 cm board down to **15 rows** (about 4 × 9 cm). Score a line along a row of holes with a craft knife and snap it.
@@ -26,8 +26,6 @@ Only the two optocouplers U1/U2 bridge the pink gap (rows 9–10), and nothing e
 The boiler's minus (`VB-`) and the ESP32's `GND` are **never** connected.
 
 ## 2. Parts
-
-You already have everything except the items marked **buy**.
 
 | Qty | Part | Used as | Notes |
 |---|---|---|---|
@@ -48,7 +46,7 @@ You already have everything except the items marked **buy**.
 | 1 | 2.4 kΩ | R8 | red-yellow-red; DS18B20 pull-up |
 | 1 | Green LED | LED1 | blinks when the ESP32 sends |
 | 1 | Yellow LED | LED2 | blinks when the boiler answers |
-| 1 | DS18B20 (TO-92), from the old shield | U3 | flat face toward you, legs down: GND DQ VDD |
+| 1 | DS18B20 (TO-92) | U3 | flat face toward you, legs down: GND DQ VDD |
 | 1 | Screw terminal 2-pin 5.08 mm | J1 | boiler wires |
 | — | Bare tinned wire ~0.5 mm (or cut component legs) | | bottom wiring |
 | — | Insulated wire, about 30 cm | | 4 links on the bottom |
@@ -217,7 +215,7 @@ Take them one at a time and don't skip ahead.
 1. **Boiler connected, ESP32 unplugged.** Meter on DC volts, black probe on **VB-** (A5 loop), red on **VB+** (Q5 loop): expect **about 15–17 V**.
    - About **0 V**: no power from the boiler. Check J1 and the bridge diode directions.
    - About **3–5 V steady**: the line is held low (Q1 the wrong way round, U1 stuck on, or a bridge between V8 and U8).
-2. **ESP32 plugged in and running.** Still about 15–17 V, now flickering. Both LEDs blink about once a second (green = ESP32 sends, yellow = boiler answers). Then go back to the Home Assistant session: boiler readings should fill in, the **E83** error should clear, and the DS18B20 temperature should show a sensible room value.
+2. **ESP32 plugged in and running.** Still about 15–17 V, now flickering. Both LEDs blink about once a second (green = ESP32 sends, yellow = boiler answers). In Home Assistant the boiler readings should fill in, any boiler communication error should clear (E83 on Baxi), and the DS18B20 temperature should show a sensible room value.
    - Green blinks, yellow never does: the boiler isn't answering. Check U2's direction, R2/R3, D5.
    - Neither blinks: check that the ESP32 sits the right way round (USB to the left) and that ESPHome is running.
    - Temperature missing or −127 °C: check the DS18B20 direction and R8.

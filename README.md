@@ -18,7 +18,8 @@ It has been built and tested on a **Baxi Duo-Tec Compact E 20**.
 | <img src="photos/board-top.jpg" width="380" alt="Top of the board without the ESP32"> | <img src="photos/board-bottom.jpg" width="380" alt="Solder side of the board"> |
 
 **Full build guide (PDF):** [`docs/OpenTherm-adapter.pdf`](docs/OpenTherm-adapter.pdf).
-It covers the circuit, where every part goes, the bottom wiring, the parts table and the checks.
+This one PDF (14 pages) has everything: circuit, placement, bottom wiring drawing and wire list, parts list,
+soldering order, meter checklists, tests, ESPHome setup, troubleshooting and photos.
 
 ## Why build this
 
@@ -52,7 +53,7 @@ The ESP32 needs its own 5 V USB supply.
 - **R2/R3, D5, U2:** the boiler answers by changing the current, and U2 passes that to GPIO21.
 - **D7 (4.3 V):** sets the low level while sending.
 
-KiCad schematic: [`kicad/`](kicad/) ([PDF](docs/schematic.pdf), ERC clean).
+KiCad schematic: [`kicad/`](kicad/) ([PDF](kicad/schematic.pdf), ERC clean).
 
 ## Parts
 
@@ -74,7 +75,7 @@ KiCad schematic: [`kicad/`](kicad/) ([PDF](docs/schematic.pdf), ERC clean).
 
 ## Build it
 
-1. Print [`docs/OpenTherm-adapter.pdf`](docs/OpenTherm-adapter.pdf), or open [`BUILD.md`](BUILD.md).
+1. Print [`docs/OpenTherm-adapter.pdf`](docs/OpenTherm-adapter.pdf). The same steps are also in [`BUILD.md`](BUILD.md).
 2. Holes are named like chess squares: letter = column (A–X), number = row (1–15), seen from the top.
 3. Rows 1–8 are the boiler side and rows 11–15 the ESP32 side. **Nothing except U1 and U2 goes in rows 9–10.**
 4. Fit the low parts first, then the bare wires on the bottom, then the 4 insulated wires.
@@ -140,8 +141,8 @@ The layout, drawings, KiCad schematic and PDF are generated from Python data in 
 cd scripts
 python3 render_layout.py   # layout/*.svg, *.png
 python3 draw_circuit.py    # docs/circuit.svg, .png
-python3 gen_build.py       # BUILD.md, docs/BUILD.pdf
-python3 gen_pdf.py         # docs/OpenTherm-adapter.pdf (uses headless Google Chrome)
+python3 gen_build.py       # BUILD.md (build steps, wiring list, checklists)
+python3 gen_pdf.py         # docs/OpenTherm-adapter.pdf, the one complete guide (uses headless Google Chrome)
 ```
 
 `layout.py` holds where every part and wire goes, and `netlist.py` holds the circuit.

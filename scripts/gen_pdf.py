@@ -1,13 +1,27 @@
-"""One PDF with everything: docs/OpenTherm-adapter.pdf
-circuit diagram, whole-board layout (parts + all wires), bottom view, component table, checks.
-Run render_layout.py and draw_circuit.py first.
+"""The one complete PDF: docs/OpenTherm-adapter.pdf
+circuit, layout drawings, parts, wiring list, soldering order, meter checks, tests, ESPHome, photos.
+Run render_layout.py, draw_circuit.py and gen_build.py first (the build steps come from BUILD.md).
 """
 import html, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from layout import P, JUMPERS, name, ROWS, COLS, GAP_ROWS
 from netlist import PARTS
+from mdhtml import md_to_html, sections
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+S = sections(open(os.path.join(ROOT, "BUILD.md")).read())
+def renum(t):
+    return (t.replace("(table in section 4)", "(section 7)").replace("Section 7 lists", "Section 10 lists")
+             .replace("checks in section 7", "checks in section 10"))
+def sec(key, anchor, num):
+    title, body = S[key]
+    title = title.split(". ", 1)[-1]
+    return f'<section id="{anchor}"><h2>{num}. {html.escape(title)}</h2>{md_to_html(renum(body))}</section>'
+WR = [l.strip("|").split("|") for l in S["4"][1].splitlines() if l.startswith("|")][2:]
+WR = [[c.strip().replace("**insulated wire on the bottom**, ", "").replace(", laid across the bare wires, soldered at both ends", "") for c in r] for r in WR]
+def wire_tbl(rows):
+    return ("<table><tr><th>#</th><th>Net</th><th>Run (hole → hole)</th></tr>" +
+            "".join(f"<tr><td>{html.escape(a)}</td><td>{html.escape(b)}</td><td class='holes'>{html.escape(c)}</td></tr>" for a, b, c in rows) + "</table>")
 H = lambda ref, pin: name(P[ref]["pins"][pin])
 img = lambda rel: "file://" + os.path.join(ROOT, rel)
 
@@ -111,7 +125,6 @@ binary_sensor:
     flame_on:         {name: "Flame"}
     fault_indication: {name: "Boiler fault"}"""
 
-ins = "".join(f"<li><b>{n}</b>: {name(a)} → {name(b)}</li>" for n, a, b in JUMPERS)
 gap = f"{GAP_ROWS[0]+1}–{GAP_ROWS[1]+1}"
 
 doc = f"""<!doctype html><html><head><meta charset="utf-8"><title>OpenTherm adapter</title><style>
@@ -132,6 +145,8 @@ td.holes {{ font-family: Menlo, monospace; white-space: nowrap; }}
 .toc a {{ color: #0b57d0; text-decoration: none; font-size: 15pt; line-height: 1.9; }}
 .box {{ border: 3px solid #c00; padding: 8px 12px; margin: 12px 0; font-size: 12pt; }}
 ul {{ margin: 4px 0; }} li {{ margin: 3px 0; }}
+.chk {{ margin: 3px 0 3px 8px; font-size: 10.5pt; }} .step {{ margin: 6px 0; }} ul.sub {{ margin-left: 24px; }}
+h3 {{ font-size: 13pt; margin: 14px 0 4px; }}
 .two {{ display: flex; gap: 24px; }} .two > div {{ flex: 1; }}
 pre.code {{ background:#f4f4f4; border:1px solid #ccc; padding:8px 10px; font-size:8.5pt; line-height:1.3; white-space:pre; }}
 code {{ font-family: Menlo, monospace; font-size: 9.5pt; }}
@@ -139,7 +154,7 @@ code {{ font-family: Menlo, monospace; font-size: 9.5pt; }}
 
 <section>
 <h1>OpenTherm adapter for ESP32</h1>
-<p style="font-size:13pt">Hand-built on perfboard (Ihor Melnyk's design) for the Baxi boiler, with a DS18B20 room sensor.
+<p style="font-size:13pt">Hand-built on perfboard (Ihor Melnyk's design) (tested on a Baxi boiler), with a DS18B20 room sensor.
 GPIO22 = send, GPIO21 = receive, GPIO18 = temperature.</p>
 <div class="two"><div>
 <div class="toc">
@@ -147,10 +162,15 @@ GPIO22 = send, GPIO21 = receive, GPIO18 = temperature.</p>
 <a href="#placement">2. Placement: where every part goes</a><br>
 <a href="#board">3. Whole board: parts and wires</a><br>
 <a href="#bottom">4. Bottom side, for soldering</a><br>
-<a href="#parts">5. Components: what, why, where, which way</a><br>
-<a href="#checks">6. Checks before you power it</a><br>
-<a href="#esphome">7. ESPHome and troubleshooting</a><br>
-<a href="#photos">8. Photos of the finished board</a>
+<a href="#buy">5. Parts list</a><br>
+<a href="#parts">6. Every part: what, where, which way</a><br>
+<a href="#wires">7. Bottom wiring list</a><br>
+<a href="#order">8. Soldering order</a><br>
+<a href="#beep">9. Meter check: should beep</a><br>
+<a href="#silent">10. Meter check: must NOT beep</a><br>
+<a href="#tests">11. Tests once built</a><br>
+<a href="#esphome">12. ESPHome and troubleshooting</a><br>
+<a href="#photos">13. Photos of the finished board</a>
 </div></div><div>
 <img src="{img('photos/board-with-esp32.jpg')}" style="width:100%; border-radius:6px">
 </div></div>
@@ -180,39 +200,36 @@ as seen from the top.</p>
 <img class="fig" src="{img('layout/bottom.png')}">
 </section>
 
+{sec("2", "buy", 5)}
+
 <section id="parts">
-<h2>5. Components</h2>
+<h2>6. Every part: what, where, which way</h2>
 <table><tr><th>Ref</th><th>Part</th><th>What it does</th><th>Holes</th><th>Which way</th></tr>
 {''.join(rows)}
 </table>
 </section>
 
-<section id="checks">
-<h2>6. Wires and checks</h2>
-<div class="two"><div>
-<p><b>Bare wires</b> (grey on the bottom view): lay flat on the pads. Solder at every <b>filled dot</b> (a part leg comes through there). <b>Rings</b> are holes the wire only passes over: no solder needed, but one dot on a long run helps hold it flat.
-Cut-off resistor and diode legs work well.</p>
-<p><b>{len(JUMPERS)} insulated wires, also on the bottom, last:</b></p>
-<ul>{ins}</ul>
-<p>Lay each one across the bare wires and solder only its two ends. Keep the iron off the insulation.
-The GPIO21 wire runs along the header row: bend it into a small arc so it doesn't press on the header pins.</p>
-<p>Keep the bottom flat under the ESP32: no long leg ends sticking out. Mount the board on short standoffs.</p>
-</div><div>
-<p><b>Meter on beep. ESP32 out, boiler not connected. These must stay SILENT:</b></p>
-<ul>
-<li>VB- ({H('TP2','1')}) ↔ ESP32 GND ({H('J2','14')}): the isolation, most important</li>
-<li>VB+ ({H('TP1','1')}) ↔ VB- ({H('TP2','1')})</li>
-<li>3V3 ({H('J2','15')}) ↔ GND ({H('J2','14')})</li>
-<li>OT1 ({H('J1','1')}) ↔ OT2 ({H('J1','2')})</li>
-<li>GPIO21 ({H('J2','5')}) ↔ GPIO22 ({H('J2','2')})</li>
-</ul>
-<p><b>First power:</b> boiler connected, ESP32 out. Volts between VB+ and VB-: about 15–17 V.
-Then plug in the ESP32: both LEDs blink about once a second. Then check the readings and E83 in Home Assistant.</p>
-</div></div>
+<section id="wires">
+<h2>7. Bottom wiring list</h2>
+<p><b>Bare wires</b> (coloured on the bottom view): lay flat on the pads and solder at every pad a part leg comes through.
+Cut-off resistor and diode legs work well. <b>The {len(JUMPERS)} insulated wires go on last</b>: lay each one across the bare wires and
+solder only its two ends. Keep the bottom flat under the ESP32.</p>
+<div class="two"><div>{wire_tbl(WR[:21])}</div><div>{wire_tbl(WR[21:])}</div></div>
+</section>
+
+{sec("5", "order", 8)}
+{sec("6", "beep", 9)}
+{sec("7", "silent", 10)}
+
+<section id="tests">
+<h2>11. Tests once built</h2>
+{md_to_html(renum(S["8"][1]))}
+<h3>What each part does</h3>
+{md_to_html(S["What each part does"][1])}
 </section>
 
 <section id="esphome">
-<h2>7. ESPHome and troubleshooting</h2>
+<h2>12. ESPHome and troubleshooting</h2>
 <div class="two"><div>
 <p>Full example: <code>esphome/boiler-ot.yaml</code> in the repository. The important part:</p>
 <pre class="code">{html.escape(ESPHOME)}</pre>
@@ -229,7 +246,7 @@ the direction of U2 and the zeners, and that R2 and R3 are in place.</p>
 </section>
 
 <section id="photos">
-<h2>8. Photos of the finished board</h2>
+<h2>13. Photos of the finished board</h2>
 <div class="two">
 <div><img src="{img('photos/board-top.jpg')}" style="width:100%; max-height:165mm; object-fit:contain"><p style="text-align:center">Top, without the ESP32</p></div>
 <div><img src="{img('photos/board-bottom.jpg')}" style="width:100%; max-height:165mm; object-fit:contain"><p style="text-align:center">Bottom: bare wires and solder</p></div>

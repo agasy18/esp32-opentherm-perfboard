@@ -1,5 +1,5 @@
-"""Generate BUILD.md (and docs/BUILD.html -> docs/BUILD.pdf) from the layout data."""
-import html, os, re, subprocess, sys
+"""Generate BUILD.md from the layout data (gen_pdf.py puts its sections into the PDF)."""
+import os, re, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from layout import P, W, JUMPERS, expand, pin_nets, name, COLS, ROWS, COLNAMES, GAP_ROWS, J2_ROW, J3_ROW_A
 from netlist import PARTS, nets, BOILER_NETS
@@ -50,7 +50,7 @@ Files:
 - `layout/top.png`: where every part goes (component side)
 - `layout/bottom.png`: the solder side, **mirrored** (what you see after flipping the board left to right)
 - `docs/circuit.png`: easy-to-read circuit diagram
-- `docs/schematic.pdf`: the same circuit in KiCad (electrical check clean)
+- `kicad/schematic.pdf`: the same circuit in KiCad (electrical check clean)
 
 **Holes are named like a chessboard: a letter for the column (A–{COLNAMES[COLS-1]}, left to right as seen from the top) and a number for the row (1–{ROWS}, top to bottom).**
 Cut your 7 × 9 cm board down to **{ROWS} rows** (about 4 × 9 cm). Score a line along a row of holes with a craft knife and snap it.
@@ -67,8 +67,6 @@ Only the two optocouplers U1/U2 bridge the pink gap (rows {GAP1}–{GAP2}), and 
 The boiler's minus (`VB-`) and the ESP32's `GND` are **never** connected.
 
 ## 2. Parts
-
-You already have everything except the items marked **buy**.
 
 | Qty | Part | Used as | Notes |
 |---|---|---|---|
@@ -89,7 +87,7 @@ You already have everything except the items marked **buy**.
 | 1 | 2.4 kΩ | R8 | red-yellow-red; DS18B20 pull-up |
 | 1 | Green LED | LED1 | blinks when the ESP32 sends |
 | 1 | Yellow LED | LED2 | blinks when the boiler answers |
-| 1 | DS18B20 (TO-92), from the old shield | U3 | flat face toward you, legs down: GND DQ VDD |
+| 1 | DS18B20 (TO-92) | U3 | flat face toward you, legs down: GND DQ VDD |
 | 1 | Screw terminal 2-pin 5.08 mm | J1 | boiler wires |
 | — | Bare tinned wire ~0.5 mm (or cut component legs) | | bottom wiring |
 | — | Insulated wire, about 30 cm | | {len(JUMPERS)} links on the bottom |
@@ -189,7 +187,7 @@ Take them one at a time and don't skip ahead.
 1. **Boiler connected, ESP32 unplugged.** Meter on DC volts, black probe on **VB-** ({H('TP2','1')} loop), red on **VB+** ({H('TP1','1')} loop): expect **about 15–17 V**.
    - About **0 V**: no power from the boiler. Check J1 and the bridge diode directions.
    - About **3–5 V steady**: the line is held low (Q1 the wrong way round, U1 stuck on, or a bridge between {H('U1','3')} and {H('U1','4')}).
-2. **ESP32 plugged in and running.** Still about 15–17 V, now flickering. Both LEDs blink about once a second (green = ESP32 sends, yellow = boiler answers). Then go back to the Home Assistant session: boiler readings should fill in, the **E83** error should clear, and the DS18B20 temperature should show a sensible room value.
+2. **ESP32 plugged in and running.** Still about 15–17 V, now flickering. Both LEDs blink about once a second (green = ESP32 sends, yellow = boiler answers). In Home Assistant the boiler readings should fill in, any boiler communication error should clear (E83 on Baxi), and the DS18B20 temperature should show a sensible room value.
    - Green blinks, yellow never does: the boiler isn't answering. Check U2's direction, R2/R3, D5.
    - Neither blinks: check that the ESP32 sits the right way round (USB to the left) and that ESPHome is running.
    - Temperature missing or −127 °C: check the DS18B20 direction and R8.
@@ -205,57 +203,4 @@ Take them one at a time and don't skip ahead.
 
 md = "\n".join(MD)
 open(os.path.join(ROOT, "BUILD.md"), "w").write(md)
-
-# ---------------- tiny markdown -> html
-def inline(t):
-    t = html.escape(t, quote=False)
-    t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
-    t = re.sub(r"\*(.+?)\*", r"<i>\1</i>", t)
-    t = re.sub(r"`(.+?)`", r"<code>\1</code>", t)
-    t = re.sub(r"&lt;(https?://[^&]+)&gt;", r'<a href="\1">\1</a>', t)
-    return t
-out, lines, i = [], md.split("\n"), 0
-while i < len(lines):
-    l = lines[i]
-    if l.startswith("|"):
-        rows = []
-        while i < len(lines) and lines[i].startswith("|"):
-            rows.append([c.strip() for c in lines[i].strip("|").split("|")]); i += 1
-        out.append("<table><tr>" + "".join(f"<th>{inline(c)}</th>" for c in rows[0]) + "</tr>")
-        for r in rows[2:]:
-            out.append("<tr>" + "".join(f"<td>{inline(c)}</td>" for c in r) + "</tr>")
-        out.append("</table>"); continue
-    m = re.match(r"!\[(.*)\]\((.*)\)", l)
-    if m:
-        out.append(f'<p class="img"><img src="../{m.group(2)}" alt="{m.group(1)}"></p>')
-    elif l.startswith("#"):
-        n = len(l) - len(l.lstrip("#"))
-        out.append(f"<h{n}>{inline(l[n:].strip())}</h{n}>")
-    elif l.startswith("- [ ] "):
-        out.append(f'<div class="chk">☐ {inline(l[6:])}</div>')
-    elif l.startswith("- "):
-        out.append(f"<ul><li>{inline(l[2:])}</li></ul>")
-    elif re.match(r"^\s+- ", l):
-        out.append(f'<ul class="sub"><li>{inline(l.strip()[2:])}</li></ul>')
-    elif re.match(r"^\d+\. ", l):
-        out.append(f"<p class='step'>{inline(l)}</p>")
-    elif l.strip():
-        para = [l]
-        while i + 1 < len(lines) and lines[i + 1].strip() and not re.match(r"^(\||#|!\[|- |\s+- |\d+\. )", lines[i + 1]):
-            i += 1; para.append(lines[i])
-        out.append(f"<p>{inline(' '.join(para))}</p>")
-    i += 1
-css = """body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;max-width:900px;margin:24px auto;color:#111}
-h1{font-size:20pt}h2{font-size:14pt;border-bottom:2px solid #333;margin-top:26px;page-break-after:avoid}
-table{border-collapse:collapse;width:100%;font-size:9.5pt;margin:8px 0}td,th{border:1px solid #999;padding:3px 5px;vertical-align:top}
-th{background:#eee}.img img{width:100%;page-break-inside:avoid}.img{page-break-before:always}
-.chk{margin:3px 0 3px 8px;font-size:10.5pt}.step{margin:6px 0}ul{margin:2px 0}code{background:#f2f2f2;padding:0 3px}
-ul.sub{margin-left:24px}"""
-doc = f"<!doctype html><html><head><meta charset='utf-8'><title>OpenTherm adapter build guide</title><style>{css}</style></head><body>{''.join(out)}</body></html>"
-hp = os.path.join(ROOT, "docs", "BUILD.html")
-open(hp, "w").write(doc)
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-                f"--print-to-pdf={os.path.abspath(os.path.join(ROOT, 'docs', 'BUILD.pdf'))}",
-                "file://" + os.path.abspath(hp)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-print("wrote BUILD.md, docs/BUILD.html, docs/BUILD.pdf;", len(risky), "adjacent-pad spots")
+print("wrote BUILD.md;", len(risky), "adjacent-pad spots")
