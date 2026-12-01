@@ -1,0 +1,112 @@
+# ESPHome config for the perfboard OpenTherm adapter.
+#
+# Pins (fixed by the board):
+#   GPIO22 = send to the boiler   (adapter "in"  -> ESPHome out_pin)
+#   GPIO21 = receive from boiler  (adapter "out" -> ESPHome in_pin)
+#   GPIO18 = DS18B20 room temperature sensor
+#   GPIO2  = blue status LED on the ESP32 DevKit
+#
+# Copy secrets.yaml.example to secrets.yaml and fill in your own values.
+# Needs a recent ESPHome with the built-in `opentherm` component.
+
+substitutions:
+  name: boiler-ot
+  friendly_name: Boiler
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${name} fallback"
+    password: !secret fallback_ap_password
+
+captive_portal:
+
+safe_mode:
+
+status_led:
+  pin: GPIO2
+
+# ---------------------------------------------------------------- OpenTherm
+
+opentherm:
+  in_pin: GPIO21
+  out_pin: GPIO22
+  # Keeps the DS18B20 from disturbing OpenTherm timing.
+  sync_mode: true
+
+switch:
+  - platform: opentherm
+    ch_enable:
+      name: "Heating"
+      restore_mode: RESTORE_DEFAULT_ON
+    dhw_enable:
+      name: "Hot water"
+      restore_mode: RESTORE_DEFAULT_ON
+
+number:
+  - platform: opentherm
+    t_set:
+      name: "Heating water setpoint"
+      min_value: 20
+      max_value: 75
+      step: 1
+    t_dhw_set:
+      name: "Hot water setpoint"
+      min_value: 35
+      max_value: 60
+      step: 1
+
+sensor:
+  - platform: opentherm
+    t_boiler:
+      name: "Boiler water temperature"
+    t_ret:
+      name: "Return water temperature"
+    t_dhw:
+      name: "Hot water temperature"
+    rel_mod_level:
+      name: "Flame modulation"
+    ch_pressure:
+      name: "Water pressure"
+
+  - platform: dallas_temp
+    name: "Room temperature"
+    update_interval: 30s
+
+  - platform: wifi_signal
+    name: "WiFi signal"
+    entity_category: diagnostic
+
+binary_sensor:
+  - platform: opentherm
+    flame_on:
+      name: "Flame"
+    ch_active:
+      name: "Heating active"
+    dhw_active:
+      name: "Hot water active"
+    fault_indication:
+      name: "Boiler fault"
+      entity_category: diagnostic
+
+one_wire:
+  - platform: gpio
+    pin: GPIO18
